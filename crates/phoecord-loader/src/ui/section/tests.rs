@@ -2,7 +2,7 @@ use super::*;
 use phoecord_core::{Manifest, SettingSpec};
 use std::collections::HashSet;
 
-fn ui(key: &str, vars: &[(&str, &str)]) -> String {
+pub(super) fn ui(key: &str, vars: &[(&str, &str)]) -> String {
     if vars.is_empty() {
         return key.to_string();
     }
@@ -56,14 +56,21 @@ fn with_source<R>(config: &Config, extra: usize, f: impl FnOnce(&Source<'_>) -> 
     })
 }
 
-fn list(state: &State, config: &Config, extra: usize) -> Vec<Node> {
-    with_source(config, extra, |src| {
-        plugins(state, src, true, &Default::default(), &ui)
-    })
+pub(super) fn list(state: &State, config: &Config, extra: usize) -> Vec<Node> {
+    list_with(state, config, extra, &Default::default())
+}
+
+pub(super) fn list_with(
+    state: &State,
+    config: &Config,
+    extra: usize,
+    local: &catalog::Local,
+) -> Vec<Node> {
+    with_source(config, extra, |src| plugins(state, src, true, local, &ui))
 }
 
 /// Every text on the page, however deep.
-fn words(nodes: &[Node]) -> Vec<String> {
+pub(super) fn words(nodes: &[Node]) -> Vec<String> {
     let mut out = Vec::new();
     for node in nodes {
         match node {
@@ -82,6 +89,7 @@ fn words(nodes: &[Node]) -> Vec<String> {
             Node::Plugin(tile) => {
                 out.push(tile.name.clone());
                 out.push(tile.description.clone());
+                out.push(tile.from.clone());
                 out.extend(tile.alert.clone());
             }
             Node::Modal(modal) => {
@@ -114,13 +122,20 @@ fn words(nodes: &[Node]) -> Vec<String> {
                 body,
                 button,
             } => out.extend([title.clone(), body.clone(), button.label.clone()]),
+            Node::Listed { name, .. } => out.push(name.clone()),
+            Node::List(rows) => {
+                for row in rows {
+                    out.extend([row.title.clone(), row.subtitle.clone(), row.note.clone()]);
+                    out.extend(row.buttons.iter().map(|b| b.label.clone()));
+                }
+            }
             Node::Swatches(_) => {}
         }
     }
     out
 }
 
-fn has(nodes: &[Node], press: &Press) -> bool {
+pub(super) fn has(nodes: &[Node], press: &Press) -> bool {
     presses(nodes).contains(&press)
 }
 
@@ -132,7 +147,7 @@ fn assert_unique(nodes: &[Node]) {
 }
 
 /// The page's modal: its last node, and the only one.
-fn modal_of(nodes: &[Node]) -> Option<&Modal> {
+pub(super) fn modal_of(nodes: &[Node]) -> Option<&Modal> {
     let modals = nodes.iter().filter(|n| matches!(n, Node::Modal(_))).count();
     let (_, modal) = split_modal(nodes);
     assert_eq!(

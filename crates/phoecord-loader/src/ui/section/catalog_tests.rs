@@ -53,6 +53,7 @@ fn words(nodes: &[Node]) -> Vec<String> {
             }
             Node::Buttons(b) => out.extend(b.iter().map(|b| b.label.clone())),
             Node::Card { children, .. } => out.extend(words(children)),
+            Node::Listed { name, .. } => out.push(name.clone()),
             _ => {}
         }
     }

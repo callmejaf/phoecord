@@ -165,6 +165,7 @@ impl Server {
         let file = format!("{path}-{version}.js");
         let index = Index {
             schema_ref: None,
+            name: None,
             schema: 1,
             plugins: vec![Entry {
                 id: "hello_wasm".into(),
@@ -233,6 +234,7 @@ fn update_installs_the_quiet_ones_and_needs_a_yes_for_new_rights() {
 fn an_id_in_two_lists_or_only_outside_an_unreachable_official_one_needs_source() {
     let index = |id: &str| Index {
         schema_ref: None,
+        name: None,
         schema: 1,
         plugins: vec![Entry {
             id: id.into(),

@@ -43,7 +43,7 @@ use crate::ui::settings_view::{self, Action, Actions, Item};
 use crate::ui::system::Desktop;
 use crate::ui::{backup, file_dialog, packages, phoecord_page, plugins_page, themes, themes_page};
 use phoecord_catalog::catalog::stage_entry;
-use phoecord_catalog::sources::{self, Applied};
+use phoecord_catalog::sources::{self, Applied, SourceError};
 use phoecord_core::Manifest;
 use phoecord_i18n::Localizer;
 use phoecord_transport::Engine;
@@ -449,8 +449,11 @@ impl Host {
         let ui = packages::localized(&tr);
         let infos = lock(&self.cache).infos.clone();
         let local = matches!(which, SectionPage::Plugins | SectionPage::Catalog)
-            .then(|| self.catalog_local(which));
+            .then(|| self.catalog_local());
         let mut state = lock(&self.state);
+        if let Some(local) = &local {
+            state.sources.have.clone_from(&local.sources);
+        }
         state.enter(which);
         state.safe = crate::ui::safe_mode::notice(&tr);
         if let Some((marks, new)) = marks {
@@ -600,6 +603,25 @@ impl Host {
                 self.background(move |host| host.play_sound(&key, &path));
             }
             Effect::Install => self.background(|host| host.install()),
+            Effect::SourceAdd(links) => {
+                if let Some(count) = self.change_sources(|c| sources::add_all(c, &links)) {
+                    let tr = self.strings();
+                    let count = count.to_string();
+                    let args = [("count", count.as_str())];
+                    let line = packages::localized(&tr)("phoenix-sources-added", &args);
+                    self.tell(false, vec![line]);
+                }
+            }
+            Effect::SourceImport => self.background(|host| host.import_sources()),
+            Effect::SourceCopy(text) => {
+                if crate::ui::clipboard::copy_later(&text) {
+                    self.tell(false, vec![self.strings().t("phoenix-sources-copied")]);
+                }
+            }
+            Effect::SourceSave(text) => self.background(move |host| host.save_sources(&text)),
+            Effect::SourceRemove(link) => {
+                self.change_sources(|config| sources::remove(config, &link));
+            }
             // The pages share one client page: the next draw shows the other one.
             Effect::OpenCatalog => SELECTION.select(Some(PhoeCordPage::Catalog)),
             Effect::CatalogLoad => self.load_catalog(),
@@ -909,13 +931,10 @@ impl Host {
         })
     }
 
-    /// What the Plugins page shows of the installed packages beside the catalog's lists. Reads
-    /// the packages' folders, and only once there is something to compare them with.
-    fn catalog_local(&self, which: SectionPage) -> catalog::Local {
+    /// The user's sources and where each installed package is from, beside the catalog's lists.
+    /// Reads the packages' folders.
+    fn catalog_local(&self) -> catalog::Local {
         let load = lock(&self.state).catalog.load.clone();
-        if which != SectionPage::Catalog && !matches!(load, Load::Ready(_)) {
-            return catalog::Local::default();
-        }
         catalog::local(self.sources(), &self.store().list(), &load)
     }
 
@@ -989,9 +1008,85 @@ impl Host {
             .spawn(move || {
                 // Whole, so that its drop ends the loading on this thread.
                 let mut done = done;
-                let origins = sources::origins(&done.0.sources());
-                done.1 = Some(sources::load_all(origins));
+                // Again when a source was added or removed meanwhile.
+                loop {
+                    let asked = done.0.sources();
+                    done.1 = Some(sources::load_all(sources::origins(&asked)));
+                    if done.0.sources() == asked {
+                        break;
+                    }
+                }
             });
+    }
+
+    /// The links of a file the user picks go into the form, where each says what it is; nothing is
+    /// added before the button there is pressed.
+    fn import_sources(&self) {
+        /// More than a list of links ever is.
+        const LIMIT: u64 = 64 * 1024;
+        let tr = self.strings();
+        let title = tr.t("phoenix-sources-import-pick");
+        let Some(path) = file_dialog::open(&title, ("Text", "*.txt")) else {
+            return;
+        };
+        let read = || -> std::io::Result<String> {
+            use std::io::Read as _;
+            let mut bytes = Vec::new();
+            std::fs::File::open(&path)?
+                .take(LIMIT)
+                .read_to_end(&mut bytes)?;
+            Ok(String::from_utf8_lossy(&bytes).into_owned())
+        };
+        let links = read().map(|text| sources::links_in(text.trim_start_matches('\u{feff}')));
+        let mut state = lock(&self.state);
+        match links {
+            Ok(links) if links.is_empty() => {
+                state.sources.error = Some(tr.t("phoenix-sources-import-none"));
+            }
+            Ok(links) => state.sources.import(&links),
+            Err(e) => state.sources.error = Some(e.to_string()),
+        }
+    }
+
+    fn save_sources(&self, text: &str) {
+        let tr = self.strings();
+        let title = tr.t("phoenix-sources-export-title");
+        let kind = ("Text", "*.txt");
+        let Some(path) = file_dialog::save(&title, kind, "phoecord-sources.txt", "txt") else {
+            return;
+        };
+        match std::fs::write(&path, text) {
+            Ok(()) => self.tell(false, vec![tr.t("phoenix-sources-saved")]),
+            Err(e) => self.tell(true, vec![e.to_string()]),
+        }
+    }
+
+    /// Adds or removes sources; the window says why it could not.
+    fn change_sources<T>(
+        self: &Arc<Host>,
+        change: impl FnOnce(&std::path::Path) -> Result<T, SourceError>,
+    ) -> Option<T> {
+        let changed = match &self.plugins {
+            Plugins::Engine(engine) => {
+                packages::engine_change(engine, &self.store(), || change(&self.paths.config))
+                    .unwrap_or_else(|e| Err(SourceError::Config(format!("{e:?}"))))
+            }
+            Plugins::Proxy(_) => change(&self.paths.config),
+        };
+        match changed {
+            Ok(done) => {
+                lock(&self.state).source_added();
+                self.load_catalog();
+                Some(done)
+            }
+            Err(e) => {
+                let tr = self.strings();
+                let (key, why) = e.message();
+                let why = packages::localized(&tr)(key, &[("why", why)]);
+                lock(&self.state).sources.error = Some(why);
+                None
+            }
+        }
     }
 
     fn remove(&self, id: &str, name: &str) {

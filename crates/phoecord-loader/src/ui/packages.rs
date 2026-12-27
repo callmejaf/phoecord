@@ -216,7 +216,7 @@ pub fn place_name(place: &Place, sources: &[CatalogSource], ui: Ui<'_>) -> Strin
 }
 
 /// The words for right `name`, the name itself when the bundle lacks them.
-fn right_text(ui: Ui<'_>, name: &str) -> String {
+pub(super) fn right_text(ui: Ui<'_>, name: &str) -> String {
     let key = asks::right_key(name);
     let text = ui(&key, &[]);
     if text == key { name.to_string() } else { text }
@@ -308,6 +308,18 @@ pub fn engine_refresh(engine: &phoecord_transport::Engine, store: &Store) -> Res
     reload(engine, store)?;
     engine.sync_packages();
     Ok(())
+}
+
+/// `change` of `config.toml` that is no install (a source added), under the engine's config lock;
+/// the engine then has what it left.
+pub fn engine_change<R>(
+    engine: &phoecord_transport::Engine,
+    store: &Store,
+    change: impl FnOnce() -> R,
+) -> Result<R, Error> {
+    let done = engine.shared.with_config_lock(change);
+    reload(engine, store)?;
+    Ok(done)
 }
 
 /// Hand the engine `config.toml` as the store left it.

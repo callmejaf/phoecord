@@ -1172,7 +1172,6 @@ phoenix-settings-install-done = { $name } sudah terpasang.
 phoenix-settings-install-failed = Paket gagal dipasang
 phoenix-catalog-installing = Memasang…
 phoenix-catalog-updating = Memperbarui plugin…
-phoenix-catalog-sources-where = Tambahkan sumber milikmu di jendela PhoeCord: Katalog, Sumbermu sendiri.
 phoenix-settings-save-failed = Pengaturan gagal disimpan
 phoenix-settings-themes = Tema
 phoenix-settings-themes-none = Tidak ada tema. Taruh tema .toml di folder themes milik PhoeCord.

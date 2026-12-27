@@ -25,6 +25,7 @@ fn publish(fx: &Fixture, list: &str, version: &str, rights: &str) -> Entry {
     };
     let index = Index {
         schema_ref: None,
+        name: None,
         schema: 1,
         plugins: vec![e.clone()],
     };
@@ -179,6 +180,7 @@ fn a_download_link_with_a_user_name_is_refused() {
     e.download = "https://user@example.com/p.zip".into();
     let index = Index {
         schema_ref: None,
+        name: None,
         schema: 1,
         plugins: vec![e],
     };
@@ -431,4 +433,70 @@ fn replacing_a_package_from_somewhere_else_is_noticed() {
     );
     std::fs::remove_file(s.root.join("hello_wasm").join(crate::index::MARK_FILE)).unwrap();
     assert_eq!(moves(&s, &official), Some((Place::Hand, Place::Official)));
+}
+
+#[test]
+fn links_are_read_from_a_pasted_text_and_from_what_was_shared() {
+    let text = "# mine\nhttps://a.example/p.json https://b.example/p.json,\r\n\n \
+                https://a.example/p.json\nnot-a-link\n";
+    let links = links_in(text);
+    assert_eq!(
+        links,
+        [
+            "https://a.example/p.json",
+            "https://b.example/p.json",
+            "not-a-link"
+        ]
+    );
+    let source = |link: &str| CatalogSource {
+        link: link.into(),
+        name: Some("A name".into()),
+    };
+    let shared = share(&[source(&links[0]), source(&links[1])]);
+    assert_eq!(links_in(&shared), links[..2]);
+}
+
+#[test]
+fn several_sources_are_added_at_once_and_a_bad_one_holds_back_no_other() {
+    let dir = tempfile::tempdir().unwrap();
+    let config = dir.path().join("config.toml");
+    add(&config, "https://a.example/p.json", Some("A")).unwrap();
+    let links = links_in(
+        "https://A.example/p.json nope https://b.example/p.json http://c.example/p.json \
+         https://d.example/p.json",
+    );
+    assert_eq!(add_all(&config, &links), Ok(2));
+    let have: Vec<String> = list(&config).unwrap().into_iter().map(|s| s.link).collect();
+    assert_eq!(
+        have,
+        [
+            "https://a.example/p.json",
+            "https://b.example/p.json",
+            "https://d.example/p.json"
+        ]
+    );
+    assert_eq!(add_all(&config, &links), Ok(0), "all are there");
+    let many: Vec<String> = (0..MAX_SOURCES + 5)
+        .map(|i| format!("https://s{i}.example/p.json"))
+        .collect();
+    assert_eq!(add_all(&config, &many), Ok(MAX_SOURCES - 3));
+}
+
+#[test]
+fn a_list_names_itself_but_not_as_phoecords() {
+    let name = |name: &str| {
+        let text = format!(r#"{{"schema":1,"name":{name:?},"plugins":[]}}"#);
+        own_name(&Index::parse(&text).unwrap())
+    };
+    assert_eq!(name(" Alex's plugins ").as_deref(), Some("Alex's plugins"));
+    for bad in [
+        "",
+        "PhoeCord catalog",
+        "The OFFICIAL list",
+        "https://x.example",
+    ] {
+        assert_eq!(name(bad), None, "{bad}");
+    }
+    assert_eq!(name(&"x".repeat(MAX_NAME + 1)), None);
+    assert_eq!(own_name(&Index::empty()), None);
 }

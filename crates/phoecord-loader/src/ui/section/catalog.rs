@@ -3,8 +3,7 @@
 //! [`Node`]s. Fetching, staging and committing are `phoecord-catalog`'s and run on a thread of the
 //! host's; nothing here touches the network.
 //!
-//! Sources are added and removed in the window and the command line only: the page shows the
-//! ones there are. Everything a list says is shown as plain text.
+//! Sources are added and removed in a window over the page ([`super::sources`]). Everything a list says is shown as plain text.
 
 use super::{Button, ButtonTone, CardTone, FieldId, Node, Press, button, card, toned};
 use crate::ui::packages::{self, Ui};
@@ -19,7 +18,6 @@ use std::sync::Arc;
 pub const KEYS: &[&str] = &[
     "phoenix-catalog-installing",
     "phoenix-catalog-updating",
-    "phoenix-catalog-sources-where",
     "gui-catalog-title",
     "gui-catalog-sub",
     "gui-catalog-loading",
@@ -151,7 +149,7 @@ fn matches(entry: &Entry, query: &str) -> bool {
 /// The page under its title.
 pub fn nodes(state: &Catalog, local: &Local, ui: Ui<'_>) -> Vec<Node> {
     let word = |key: &str| ui(key, &[]);
-    let mut head = vec![Node::Muted(word("phoenix-catalog-sources-where"))];
+    let mut head = vec![Node::Muted(word("phoenix-sources-about"))];
     let mut buttons = Vec::new();
     if matches!(state.load, Load::Ready(_)) {
         buttons.push(button(
@@ -174,9 +172,12 @@ pub fn nodes(state: &Catalog, local: &Local, ui: Ui<'_>) -> Vec<Node> {
     if state.job == Some(Job::UpdateAll) {
         head.push(Node::Muted(word("phoenix-catalog-updating")));
     }
-    if !buttons.is_empty() {
-        head.push(Node::Buttons(buttons));
-    }
+    buttons.push(button(
+        word("phoenix-sources-manage"),
+        ButtonTone::Plain,
+        Press::Sources,
+    ));
+    head.push(Node::Buttons(buttons));
     let mut out = vec![card(head)];
     out.push(Node::Heading(word("phoenix-plugins-search")));
     out.push(Node::Field {
@@ -263,7 +264,14 @@ fn entry_card(state: &Catalog, local: &Local, e: &Entry, origin: &Origin, ui: Ui
         .iter()
         .any(|u| u.entry.id == e.id && u.origin == *origin && is_newer(&e.version, &u.from));
     let mut children = vec![
-        Node::Heading(plain(&e.name)),
+        Node::Listed {
+            name: plain(&e.name),
+            verified: *origin == Origin::Official && e.checked,
+            open: Press::SourcePlugin {
+                id: e.id.clone(),
+                source: origin.link().map(str::to_string),
+            },
+        },
         Node::Muted(ui(
             "gui-plugins-meta",
             &[

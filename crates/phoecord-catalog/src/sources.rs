@@ -161,19 +161,12 @@ fn tidy(sources: &[CatalogSource]) -> Vec<CatalogSource> {
 
 /// Add a source. The list behind the link is not fetched: that is the caller's.
 pub fn add(config: &Path, link: &str, name: Option<&str>) -> Result<CatalogSource, SourceError> {
-    let link = check_link(link)?;
+    // Before the file is read: what is wrong with the link itself.
+    check_link(link)?;
     let name = check_name(name)?;
-    if same_link(&link, &index_url()) || same_link(&link, catalog::DEFAULT_URL) {
-        return Err(SourceError::Official);
-    }
     let mut cfg = load(config)?;
     let have = tidy(&cfg.catalog.sources);
-    if have.iter().any(|s| s.link == link) {
-        return Err(SourceError::Duplicate);
-    }
-    if have.len() >= MAX_SOURCES {
-        return Err(SourceError::TooMany);
-    }
+    let link = check_new(&have, link)?;
     if let Some(n) = &name
         && have.iter().any(|s| {
             s.name
@@ -187,6 +180,83 @@ pub fn add(config: &Path, link: &str, name: Option<&str>) -> Result<CatalogSourc
     cfg.catalog.sources.push(added.clone());
     save(&cfg, config)?;
     Ok(added)
+}
+
+/// `link` as it is kept, when it can be added to `have`.
+pub fn check_new(have: &[CatalogSource], link: &str) -> Result<String, SourceError> {
+    let link = check_link(link)?;
+    if same_link(&link, &index_url()) || same_link(&link, catalog::DEFAULT_URL) {
+        return Err(SourceError::Official);
+    }
+    if have.iter().any(|s| s.link == link) {
+        return Err(SourceError::Duplicate);
+    }
+    if have.len() >= MAX_SOURCES {
+        return Err(SourceError::TooMany);
+    }
+    Ok(link)
+}
+
+/// Add every one of `links` that can be ([`check_new`]), in one write, and say how many were. A
+/// link that cannot does not hold back the others.
+pub fn add_all(config: &Path, links: &[String]) -> Result<usize, SourceError> {
+    let mut cfg = load(config)?;
+    let mut have = tidy(&cfg.catalog.sources);
+    let before = have.len();
+    for link in links {
+        if let Ok(link) = check_new(&have, link) {
+            have.push(CatalogSource { link, name: None });
+        }
+    }
+    let added = have.split_off(before);
+    let count = added.len();
+    if count > 0 {
+        cfg.catalog.sources.extend(added);
+        save(&cfg, config)?;
+    }
+    Ok(count)
+}
+
+/// The most links read from one text.
+const MAX_LINKS: usize = 100;
+
+/// The links of a pasted text or a file that [`share`] wrote: whatever stands between spaces and
+/// line ends, each once. A line that starts with `#` is a note. Nothing is checked yet.
+pub fn links_in(text: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let words = text
+        .lines()
+        .filter(|l| !l.trim_start().starts_with('#'))
+        .flat_map(str::split_whitespace)
+        .map(|w| w.trim_matches([',', ';', '"', '<', '>']))
+        .filter(|w| !w.is_empty());
+    for word in words {
+        if out.len() == MAX_LINKS {
+            break;
+        }
+        if !out.iter().any(|o| o == word) {
+            out.push(word.to_string());
+        }
+    }
+    out
+}
+
+/// The sources as a text for a friend or another computer: a link on each line.
+pub fn share(sources: &[CatalogSource]) -> String {
+    let mut out = String::from("# PhoeCord plugin sources\n");
+    for s in sources {
+        out.push_str(&s.link);
+        out.push('\n');
+    }
+    out
+}
+
+/// The name a list gives itself, when it may have it: under the rules for a name the user gives,
+/// and none that could pass for PhoeCord's own list.
+pub fn own_name(index: &Index) -> Option<String> {
+    let name = check_name(index.name.as_deref()).ok().flatten()?;
+    let key = name_key(&name);
+    (!OFFICIAL_NAMES.iter().any(|o| key.contains(o))).then_some(name)
 }
 
 /// The source `which` names: a link, or the name the user gave.

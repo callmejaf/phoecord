@@ -1149,7 +1149,6 @@ phoenix-settings-install-done = Zainstalowano { $name }.
 phoenix-settings-install-failed = Pakiet nie został zainstalowany
 phoenix-catalog-installing = Instalowanie…
 phoenix-catalog-updating = Aktualizowanie wtyczek…
-phoenix-catalog-sources-where = Własne źródła dodasz w oknie PhoeCord: Katalog, Własne źródła.
 phoenix-settings-save-failed = Ustawienie nie zostało zapisane
 phoenix-settings-themes = Motywy
 phoenix-settings-themes-none = Nie znaleziono motywów. Umieść motywy .toml w folderze themes PhoeCord.

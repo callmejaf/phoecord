@@ -4,6 +4,10 @@ All notable changes to the project ([Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 
+### Added
+
+- Plugin sources are managed inside Discord too: "Manage sources" on the Catalog and Plugins pages lists them with a search, opens one to look through its plugins, and deletes it. Several links are added at once, pasted or from a file, and your sources can be copied or saved to give to somebody. A plugin's window says where it is from and opens that source, also before it is installed, and a green tick marks the built-in plugins and those the team has read. A list can name itself (`name`).
+
 ## [1.6.10] - 2026-12-27
 
 ### Added

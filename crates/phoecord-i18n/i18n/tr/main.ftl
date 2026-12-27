@@ -1171,7 +1171,6 @@ phoenix-settings-install-done = { $name } kuruldu.
 phoenix-settings-install-failed = Paket kurulamadı
 phoenix-catalog-installing = Kuruluyor…
 phoenix-catalog-updating = Eklentiler güncelleniyor…
-phoenix-catalog-sources-where = Kendi kaynaklarını PhoeCord penceresinden ekle: Katalog, Kendi kaynakların.
 phoenix-settings-save-failed = Ayar kaydedilemedi
 phoenix-settings-themes = Temalar
 phoenix-settings-themes-none = Tema bulunamadı. .toml temalarını PhoeCord'un themes klasörüne koy.

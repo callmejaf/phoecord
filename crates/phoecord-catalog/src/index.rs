@@ -46,6 +46,9 @@ pub struct Index {
     #[serde(rename = "$schema", default, skip_serializing)]
     pub schema_ref: Option<String>,
     pub schema: u32,
+    /// What the list calls itself. Shown through [`crate::sources::own_name`] only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
     pub plugins: Vec<Entry>,
 }
 
@@ -186,6 +189,7 @@ impl Index {
         Index {
             schema_ref: None,
             schema: SCHEMA,
+            name: None,
             plugins: Vec::new(),
         }
     }

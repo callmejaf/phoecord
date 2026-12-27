@@ -193,6 +193,7 @@ pub(crate) mod tests {
         };
         let index = Index {
             schema_ref: None,
+            name: None,
             schema: 1,
             plugins: vec![entry.clone()],
         };
@@ -220,6 +221,7 @@ pub(crate) mod tests {
             e.download = fx.url("/hello.js");
             let index = Index {
                 schema_ref: None,
+                name: None,
                 schema: 1,
                 plugins: vec![e.clone()],
             };
